@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<meta name="theme-color" content="#f5c842"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<title>Maz'of 2' — Solo</title>
+<link rel="manifest" href="manifest.json"/>
+<link rel="icon" href="logo.svg" type="image/svg+xml"/>
+<!-- Press Start 2P = NES pixel font; Silkscreen = pixel UI font -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet"/>
+
+<style>
+/* ═══════════════════════════════════════
+   DESIGN SYSTEM — NES / PIXEL ARCADE
+═══════════════════════════════════════ */
+:root {
+  --bg:      #0a0a1a;
+  --bg2:     #0f0f28;
+  --panel:   #111128;
+  --border:  #2a2a5a;
+  --gold:    #f5c842;
+  --gold2:   #e8952a;
+  --red:     #e05252;
+  --green:   #4ecb7a;
+  --blue:    #5b9cf6;
+  --purple:  #c084fc;
+  --cyan:    #22d3ee;
+  --muted:   #3a3a6a;
+  --text:    #e0e0ff;
+  --text2:   #8888cc;
+
+  /* Cell colours */
+  --cell-fog:     #111128;
+  --cell-visited: #3d2a14;
+  --cell-current: #6b4a1a;
+  --cell-wall:    #1e1e3a;
+  --cell-trap:    #2a0a0a;
+  --cell-bonus:   #0a2a0a;
+  --cell-door:    #0a1a2a;
+  --cell-win:     #2a2000;
+
+  /* Fonts */
+  --font-pixel: 'Press Start 2P', monospace;
+  --font-ui:    'Silkscreen', monospace;
+
+  /* pixel sizes */
+  --cell: clamp(36px, 9vw, 52px);
+  --gap: 2px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  /* CRT scanline overlay */
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.07) 2px,
+    rgba(0,0,0,0.07) 4px
+  );
+}
+
+/* ── SCREENS ── */
+.screen { display: none; height: 100dvh; flex-direction: column; overflow: hidden; }
+.screen.active { display: flex; }
+
+/* ═══════════════════════════════════════
+   SETUP SCREEN
+═══════════════════════════════════════ */
+#setup {
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(245,200,66,0.12) 0%, transparent 70%),
+    var(--bg);
+}
+
+.setup-inner {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  align-items: center;
+}
+
+.pixel-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.pixel-logo img {
+  width: 72px; height: 72px;
+  image-rendering: pixelated;
+}
+
+.game-title {
+  font-family: var(--font-pixel);
+  font-size: clamp(12px, 3.5vw, 18px);
+  color: var(--gold);
+  text-align: center;
+  line-height: 1.8;
+  text-shadow: 3px 3px 0 var(--gold2), 0 0 20px rgba(245,200,66,0.4);
+  letter-spacing: 0.05em;
+}
+.game-subtitle {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--text2);
+  text-align: center;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Pixel border box */
+.pixel-box {
+  width: 100%;
+  background: var(--panel);
+  border: 2px solid var(--border);
+  position: relative;
+  padding: 18px 16px;
+  /* pixel corners */
+  outline: 2px solid var(--bg);
+  outline-offset: -4px;
+}
+.pixel-box::before {
+  content: '';
+  position: absolute;
+  top: -2px; left: -2px; right: -2px; bottom: -2px;
+  border: 2px solid var(--muted);
+  pointer-events: none;
+}
+
+.box-label {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--gold);
+  letter-spacing: 0.08em;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.box-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* Size buttons */
+.size-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.size-btn {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  padding: 8px 10px;
+  background: var(--bg2);
+  border: 2px solid var(--border);
+  color: var(--text2);
+  cursor: pointer;
+  transition: all 0.1s;
+  outline: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  letter-spacing: 0.05em;
+}
+.size-btn.active, .size-btn:active {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(245,200,66,0.1);
+  box-shadow: 0 0 12px rgba(245,200,66,0.2), inset 0 0 8px rgba(245,200,66,0.05);
+}
+
+/* Language buttons */
+.lang-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.lang-btn {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 10px 8px;
+  background: var(--bg2);
+  border: 2px solid var(--border);
+  color: var(--text2);
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.1s;
+  outline: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
+}
+.lang-btn.active, .lang-btn:active {
+  border-color: var(--purple);
+  color: var(--purple);
+  background: rgba(192,132,252,0.1);
+  box-shadow: 0 0 12px rgba(192,132,252,0.2);
+}
+
+/* START button */
+.start-btn {
+  width: 100%;
+  font-family: var(--font-pixel);
+  font-size: clamp(9px, 2.5vw, 12px);
+  letter-spacing: 0.06em;
+  padding: 16px 20px;
+  background: linear-gradient(180deg, var(--gold) 0%, var(--gold2) 100%);
+  color: #0a0800;
+  border: none;
+  cursor: pointer;
+  text-transform: uppercase;
+  position: relative;
+  outline: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* Pixel button effect */
+  box-shadow: 0 4px 0 #7a4800, 0 6px 0 #3a2000;
+  transition: all 0.08s;
+}
+.start-btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 #7a4800;
+}
+
+.insert-coin {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--text2);
+  letter-spacing: 0.1em;
+  animation: blink 1.2s step-end infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* ═══════════════════════════════════════
+   GAME SCREEN
+═══════════════════════════════════════ */
+#game {
+  height: 100dvh;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* TOP BAR */
+.top-bar {
+  background: var(--panel);
+  border-bottom: 2px solid var(--border);
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.top-title {
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  color: var(--gold);
+  letter-spacing: 0.08em;
+}
+.top-hp {
+  display: flex;
+  gap: 3px;
+  margin-left: auto;
+}
+.hp-heart {
+  font-size: 14px;
+  line-height: 1;
+  transition: transform 0.2s;
+}
+.hp-heart.empty { opacity: 0.15; filter: grayscale(1); }
+.hp-heart.bounce { animation: heartbounce 0.3s ease-out; }
+@keyframes heartbounce {
+  0%{transform:scale(1)} 50%{transform:scale(1.5)} 100%{transform:scale(1)}
+}
+.top-steps {
+  font-family: var(--font-pixel);
+  font-size: 6px;
+  color: var(--text2);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.zone-pill {
+  font-family: var(--font-ui);
+  font-size: 9px;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  color: var(--text2);
+  letter-spacing: 0.05em;
+  background: var(--bg2);
+  transition: all 0.3s;
+  flex-shrink: 0;
+}
+
+/* GRID WRAPPER */
+.grid-area {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  overflow: hidden;
+  position: relative;
+}
+
+/* THE MAZE GRID */
+#maze-grid {
+  display: inline-grid;
+  gap: var(--gap);
+  background: var(--bg);
+  border: 2px solid var(--border);
+  padding: var(--gap);
+  box-shadow: 0 0 40px rgba(245,200,66,0.05), inset 0 0 20px rgba(0,0,0,0.5);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* CELL BASE */
+.cell {
+  width: var(--cell);
+  height: var(--cell);
+  position: relative;
+  cursor: default;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--cell) * 0.42);
+  transition: background 0.2s;
+  -webkit-tap-highlight-color: transparent;
+  /* pixel rendering */
+  image-rendering: pixelated;
+}
+
+/* CELL STATES */
+.cell.fog      { background: var(--cell-fog); cursor: default; }
+.cell.wall     { background: var(--cell-wall); cursor: not-allowed; }
+.cell.wall::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(30,30,60,0.8) 0px, rgba(30,30,60,0.8) 4px,
+    rgba(20,20,50,0.8) 4px, rgba(20,20,50,0.8) 8px
+  );
+}
+.cell.visited  { background: var(--cell-visited); cursor: pointer; }
+.cell.visible  { background: var(--cell-fog); cursor: pointer; }
+.cell.current  {
+  background: var(--cell-current);
+  cursor: default;
+  box-shadow: inset 0 0 0 2px var(--gold), 0 0 12px rgba(245,200,66,0.35);
+  z-index: 2;
+}
+.cell.current::before {
+  content: '●';
+  font-size: calc(var(--cell) * 0.45);
+  color: var(--green);
+  text-shadow: 0 0 8px var(--green);
+  animation: pulse-hero 1s ease-in-out infinite alternate;
+  z-index: 3;
+}
+@keyframes pulse-hero {
+  from { transform: scale(0.85); opacity: 0.8; }
+  to   { transform: scale(1.05); opacity: 1; }
+}
+
+/* Cell with content revealed */
+.cell.special-trap   { background: var(--cell-trap); }
+.cell.special-bonus  { background: var(--cell-bonus); }
+.cell.special-door   { background: var(--cell-door); }
+.cell.special-win    { background: var(--cell-win); animation: win-glow 1.5s ease-in-out infinite alternate; }
+@keyframes win-glow {
+  from { box-shadow: inset 0 0 0 2px rgba(245,200,66,0.4); }
+  to   { box-shadow: inset 0 0 0 2px var(--gold), 0 0 20px rgba(245,200,66,0.5); }
+}
+
+/* Cell hover (adjacent + visible) */
+.cell.movable {
+  cursor: pointer;
+}
+.cell.movable:hover, .cell.movable:active {
+  background: rgba(245,200,66,0.08);
+  box-shadow: inset 0 0 0 2px rgba(245,200,66,0.4);
+}
+
+/* Cell markers (long-press) */
+.cell-marker {
+  position: absolute;
+  bottom: 2px; right: 2px;
+  font-size: 9px;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Cell label */
+.cell-label {
+  position: absolute;
+  top: 1px; left: 2px;
+  font-family: var(--font-pixel);
+  font-size: 5px;
+  color: rgba(255,255,255,0.25);
+  pointer-events: none;
+  z-index: 1;
+  line-height: 1;
+}
+.cell.current .cell-label,
+.cell.wall .cell-label { display: none; }
+
+/* Cell emoji icon */
+.cell-icon {
+  font-size: calc(var(--cell) * 0.38);
+  pointer-events: none;
+  z-index: 2;
+  position: relative;
+}
+
+/* ── BOTTOM INFO BAR ── */
+.info-bar {
+  flex-shrink: 0;
+  background: var(--panel);
+  border-top: 2px solid var(--border);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 38vh;
+  overflow: hidden;
+}
+
+.info-bar-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+}
+.info-tab {
+  flex: 1;
+  font-family: var(--font-pixel);
+  font-size: 6px;
+  letter-spacing: 0.05em;
+  padding: 6px 4px;
+  text-align: center;
+  color: var(--text2);
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  outline: none;
+  border-right: 1px solid var(--border);
+  transition: all 0.1s;
+  -webkit-tap-highlight-color: transparent;
+}
+.info-tab:last-child { border-right: none; }
+.info-tab.active {
+  color: var(--gold);
+  background: rgba(245,200,66,0.06);
+  border-bottom: 2px solid var(--gold);
+  margin-bottom: -1px;
+}
+
+.info-panel {
+  display: none;
+  padding: 10px 12px;
+  overflow-y: auto;
+  flex: 1;
+}
+.info-panel.active { display: block; }
+
+/* Event display */
+.event-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+.event-emoji {
+  font-size: 22px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.event-text { flex: 1; }
+.event-type-tag {
+  font-family: var(--font-pixel);
+  font-size: 6px;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.event-main {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+.event-sub {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--text2);
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+/* TRAP CHALLENGE in info bar */
+.trap-block {
+  background: rgba(224,82,82,0.08);
+  border: 1px solid var(--red);
+  padding: 10px;
+  margin-top: 6px;
+}
+.trap-q-text {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
+.trap-options { display: flex; flex-direction: column; gap: 6px; }
+.trap-opt {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 8px 10px;
+  cursor: pointer;
+  text-align: left;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.1s;
+  line-height: 1.4;
+}
+.trap-opt:active { transform: scale(0.98); }
+.trap-opt.correct { border-color: var(--green); background: rgba(78,203,122,0.1); color: var(--green); }
+.trap-opt.wrong   { border-color: var(--red);   background: rgba(224,82,82,0.1);  color: var(--red); }
+
+/* Inventory panel */
+.inv-section { margin-bottom: 10px; }
+.inv-label {
+  font-family: var(--font-pixel);
+  font-size: 6px;
+  color: var(--text2);
+  letter-spacing: 0.1em;
+  margin-bottom: 6px;
+}
+.inv-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.inv-chip {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  padding: 4px 8px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  color: var(--text2);
+  letter-spacing: 0.03em;
+}
+.inv-chip.key-chip    { border-color: var(--gold); color: var(--gold); }
+.inv-chip.pass-chip   { border-color: var(--purple); color: var(--purple); }
+.inv-chip.none-chip   { color: var(--muted); font-style: italic; }
+
+.rescue-bar-btn {
+  width: 100%;
+  background: rgba(91,156,246,0.08);
+  border: 1px solid var(--blue);
+  color: var(--blue);
+  font-family: var(--font-pixel);
+  font-size: 6px;
+  letter-spacing: 0.05em;
+  padding: 8px;
+  cursor: pointer;
+  outline: none;
+  margin-top: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+.rescue-bar-btn.active-rescue {
+  background: rgba(78,203,122,0.1);
+  border-color: var(--green);
+  color: var(--green);
+}
+
+/* Marker popup */
+.marker-popup {
+  position: fixed;
+  z-index: 100;
+  background: var(--panel);
+  border: 2px solid var(--gold);
+  padding: 10px 14px;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  box-shadow: 0 0 30px rgba(0,0,0,0.8);
+}
+.marker-popup button {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 20px;
+  padding: 8px 10px;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  line-height: 1;
+}
+.marker-popup button:active { background: rgba(255,255,255,0.05); }
+.marker-popup .marker-cancel {
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  color: var(--text2);
+  padding: 6px 8px;
+  letter-spacing: 0.05em;
+}
+
+/* ═══════════════════════════════════════
+   WIN / GAMEOVER
+═══════════════════════════════════════ */
+#win, #gameover {
+  align-items: center;
+  justify-content: center;
+  padding: 30px 24px;
+  gap: 20px;
+  text-align: center;
+  overflow-y: auto;
+}
+#win {
+  background:
+    radial-gradient(ellipse 60% 40% at 50% 30%, rgba(245,200,66,0.15) 0%, transparent 70%),
+    var(--bg);
+}
+#gameover {
+  background:
+    radial-gradient(ellipse 60% 40% at 50% 30%, rgba(224,82,82,0.12) 0%, transparent 70%),
+    var(--bg);
+}
+
+.end-icon {
+  font-size: 56px;
+  line-height: 1;
+  filter: drop-shadow(0 0 20px currentColor);
+}
+.end-title {
+  font-family: var(--font-pixel);
+  font-size: clamp(14px, 4vw, 20px);
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+}
+#win .end-title   { color: var(--gold); text-shadow: 0 0 20px rgba(245,200,66,0.5); }
+#gameover .end-title { color: var(--red); text-shadow: 0 0 20px rgba(224,82,82,0.5); }
+
+.end-sub {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text2);
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+  max-width: 280px;
+}
+
+.stats-box {
+  background: var(--panel);
+  border: 2px solid var(--border);
+  padding: 16px 20px;
+  width: 100%;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stat-line {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  color: var(--text2);
+}
+.stat-line span { color: var(--gold); }
+
+.end-btn {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  padding: 14px 24px;
+  background: linear-gradient(180deg, var(--gold) 0%, var(--gold2) 100%);
+  color: #0a0800;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #7a4800;
+  width: 100%;
+  max-width: 280px;
+  -webkit-tap-highlight-color: transparent;
+}
+.end-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #7a4800; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); }
+
+/* Flash animation for events */
+@keyframes flash-event {
+  0%   { opacity: 0; transform: translateY(4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.event-row { animation: flash-event 0.2s ease-out; }
+
+/* RTL support for Farsi/Arabic */
+[dir="rtl"] .event-row { flex-direction: row-reverse; }
+[dir="rtl"] .event-main, [dir="rtl"] .event-sub, [dir="rtl"] .trap-q-text { direction: rtl; }
+[dir="rtl"] .top-hp { margin-left: 0; margin-right: auto; }
+
+/* Zone colour themes */
+[data-zone="fr"] .zone-pill { border-color: #3355ff; color: #6b9aff; background: rgba(51,85,255,0.08); }
+[data-zone="en"] .zone-pill { border-color: var(--green); color: var(--green); background: rgba(78,203,122,0.08); }
+[data-zone="pl"] .zone-pill { border-color: #ff3355; color: #ff7799; background: rgba(255,51,85,0.08); }
+[data-zone="fa"] .zone-pill { border-color: var(--purple); color: var(--purple); background: rgba(192,132,252,0.08); }
+[data-zone="ar"] .zone-pill { border-color: var(--cyan); color: var(--cyan); background: rgba(34,211,238,0.08); }
+[data-zone="zh"] .zone-pill { border-color: #ff5050; color: #ff8080; background: rgba(255,80,80,0.08); }
+[data-zone="ro"] .zone-pill { border-color: var(--gold2); color: var(--gold); background: rgba(232,149,42,0.08); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════
+     SETUP SCREEN
+═══════════════════════════════════════ -->
+<div id="setup" class="screen active">
+  <div class="setup-inner">
+    <div class="pixel-logo">
+      <img src="logo.svg" alt="Logo Maz'of 2'" width="72" height="72"/>
+      <div class="game-title">MAZ'OF 2'<br>— SOLO —</div>
+      <div class="game-subtitle">Arcade • Multilingue • Labyrinthique</div>
+    </div>
+
+    <div class="pixel-box">
+      <div class="box-label">TAILLE DU PLATEAU</div>
+      <div class="size-row">
+        <button class="size-btn active" data-size="6">6×6</button>
+        <button class="size-btn" data-size="7">7×7</button>
+        <button class="size-btn" data-size="8">8×8</button>
+        <button class="size-btn" data-size="9">9×9</button>
+        <button class="size-btn" data-size="10">10×10</button>
+      </div>
+    </div>
+
+    <div class="pixel-box">
+      <div class="box-label">VOTRE LANGUE</div>
+      <div class="lang-grid" id="lang-grid">
+        <button class="lang-btn active" data-lang="fr">🇫🇷 Français</button>
+        <button class="lang-btn" data-lang="en">🇬🇧 English</button>
+        <button class="lang-btn" data-lang="pl">🇵🇱 Polski</button>
+        <button class="lang-btn" data-lang="fa">🇮🇷 فارسی</button>
+        <button class="lang-btn" data-lang="ar">🇸🇦 العربية</button>
+        <button class="lang-btn" data-lang="zh">🇨🇳 中文</button>
+        <button class="lang-btn" data-lang="ro">🇷🇴 Română</button>
+      </div>
+    </div>
+
+    <button class="start-btn" id="start-btn">▶ COMMENCER</button>
+    <div class="insert-coin">— TAPEZ POUR JOUER —</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════
+     GAME SCREEN
+═══════════════════════════════════════ -->
+<div id="game" class="screen" data-zone="fr">
+
+  <!-- TOP BAR -->
+  <div class="top-bar">
+    <div class="top-title">MAZ'</div>
+    <div class="zone-pill" id="zone-pill">FR</div>
+    <div class="top-steps" id="top-steps">ÉTAPES: 0</div>
+    <div class="top-hp" id="top-hp"></div>
+  </div>
+
+  <!-- GRID -->
+  <div class="grid-area">
+    <div id="maze-grid"></div>
+  </div>
+
+  <!-- INFO BAR BOTTOM -->
+  <div class="info-bar">
+    <div class="info-bar-tabs">
+      <button class="info-tab active" data-tab="events" id="tab-events">📜 INFOS</button>
+      <button class="info-tab" data-tab="inv" id="tab-inv">🎒 INVENTAIRE</button>
+      <button class="info-tab" data-tab="legend" id="tab-legend">❓ AIDE</button>
+    </div>
+
+    <!-- Events panel -->
+    <div class="info-panel active" id="panel-events">
+      <div class="event-row" id="event-row">
+        <div class="event-emoji" id="ev-icon">🗺</div>
+        <div class="event-text">
+          <div class="event-type-tag" id="ev-type">PRÊT</div>
+          <div class="event-main" id="ev-main">Explorez le labyrinthe — déplacez-vous sur une case adjacente.</div>
+          <div class="event-sub" id="ev-sub" style="display:none"></div>
+        </div>
+      </div>
+      <div id="trap-container"></div>
+    </div>
+
+    <!-- Inventory panel -->
+    <div class="info-panel" id="panel-inv">
+      <div class="inv-section">
+        <div class="inv-label">🗝 CLÉS</div>
+        <div class="inv-chips" id="inv-keys"><span class="inv-chip none-chip">aucune</span></div>
+      </div>
+      <div class="inv-section">
+        <div class="inv-label">🔤 MOTS DE PASSE</div>
+        <div class="inv-chips" id="inv-passes"><span class="inv-chip none-chip">aucun</span></div>
+      </div>
+      <div class="inv-section">
+        <div class="inv-label">📍 POSITION ACTUELLE</div>
+        <div class="inv-chips"><span class="inv-chip" id="inv-pos">—</span></div>
+      </div>
+      <button class="rescue-bar-btn" id="rescue-btn">🌐 MODE SECOURS : TOUT EN ANGLAIS</button>
+    </div>
+
+    <!-- Legend/help panel -->
+    <div class="info-panel" id="panel-legend">
+      <div class="event-sub" style="line-height:1.8; font-size:11px;">
+        <b style="color:var(--green)">●</b> Votre position &nbsp;
+        <b style="color:var(--gold)">□</b> Adjacent = cliquable<br/>
+        <b>🔲</b> Cases visitées (marron)<br/>
+        <b>⬛</b> Cases inconnues (noir)<br/>
+        <b>🧱</b> Mur = infranchissable<br/>
+        <b>⚠</b> Piège — répondez juste !<br/>
+        <b>🧪</b> Bonus = +1 ❤<br/>
+        <b>🗝</b> Clé = ouvre une porte<br/>
+        <b>📜</b> Parchemin = mot de passe<br/>
+        <b>🏆</b> Trésor = VICTOIRE !<br/>
+        <i style="color:var(--text2)">Appui long sur une case : la marquer ⚠ / 🧪</i>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════
+     WIN SCREEN
+═══════════════════════════════════════ -->
+<div id="win" class="screen">
+  <div class="end-icon">🏆</div>
+  <div class="end-title">VICTOIRE !</div>
+  <div class="end-sub" id="win-msg">Le trésor est vôtre.</div>
+  <div class="stats-box" id="win-stats"></div>
+  <button class="end-btn" id="win-restart">▶ NOUVELLE PARTIE</button>
+</div>
+
+<!-- ═══════════════════════════════════════
+     GAMEOVER SCREEN
+═══════════════════════════════════════ -->
+<div id="gameover" class="screen">
+  <div class="end-icon">💀</div>
+  <div class="end-title">GAME OVER</div>
+  <div class="end-sub">Vos points de vie sont épuisés. L'aventure se termine ici.</div>
+  <button class="end-btn" id="over-restart">▶ RECOMMENCER</button>
+</div>
+
+<!-- MARKER POPUP (hidden by default) -->
+<div class="marker-popup" id="marker-popup" style="display:none;">
+  <button id="mp-trap" title="Marquer piège">⚠</button>
+  <button id="mp-bonus" title="Marquer bonus">🧪</button>
+  <button id="mp-clear" title="Effacer">✖</button>
+  <button class="marker-cancel" id="mp-cancel">ANN.</button>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+// MULTILINGUAL CONTENT
+// ══════════════════════════════════════════════════════════════
+const LANGS = {
+  fr: {
+    flag:'🇫🇷', name:'Français', dir:'ltr', zone:'ZONE FR 🇫🇷',
+    empty:['Case vide.','Rien ici.','Silence...','Poussière.','Le néant.'],
+    trap_intro:'⚠ PIÈGE ! Répondez correctement pour survivre :',
+    trap_fail:'❌ Mauvaise réponse ! −1 ❤',
+    trap_ok:'✅ Bonne réponse ! Piège désamorcé.',
+    bonus_msg:'✨ Potion de vie ! +1 ❤',
+    key_found:'🗝 Clé trouvée ! Une porte du labyrinthe est maintenant ouverte.',
+    pass_found:(pw)=>`📜 Mot de passe : «\u00a0${pw}\u00a0»`,
+    door_open:'🚪 Porte ouverte — vous passez.',
+    door_locked_no_key:'🔒 Porte verrouillée. Cherchez une clé.',
+    door_locked_has_key:'🔑 Vous avez la clé ! La porte s\'ouvre.',
+    door_pass_need:(pw)=>`🔐 Mot de passe requis : «\u00a0${pw}\u00a0»`,
+    door_pass_open:'🔓 Mot de passe accepté. Passage libre.',
+    win_msg:'🏆 LE TRÉSOR EST À VOUS !',
+    cond_lock:(c)=>`🔒 Zone verrouillée. Visitez d'abord la case ${c}.`,
+    cond_open:'✅ Condition remplie. Accès autorisé.',
+    move_err_adj:'Ce déplacement est invalide (case non adjacente).',
+    wall_reveal:(w)=>`Murs adjacents détectés : ${w.join(', ')}`,
+    traps:[
+      {q:'Combien font 3 et 130 ?',a:['133','30','13','333'],c:0},
+      {q:"Quelle est la couleur d'un cheval blanc ?",a:['Blanc','Noir','Marron','Gris'],c:0},
+      {q:'Quel animal fait « meuh » ?',a:['La vache','Le chat','Le chien','La poule'],c:0},
+      {q:'Combien de jours dans une semaine ?',a:['7','5','8','6'],c:0},
+      {q:'Quelle est la capitale de la France ?',a:['Paris','Lyon','Marseille','Nice'],c:0},
+      {q:'Quel est le contraire de « chaud » ?',a:['Froid','Tiède','Doux','Frais'],c:0},
+      {q:'Combien font 12 ÷ 4 ?',a:['3','4','2','6'],c:0},
+      {q:'Quelle planète est la plus proche du Soleil ?',a:['Mercure','Vénus','Mars','Terre'],c:0},
+    ],
+  },
+  en: {
+    flag:'🇬🇧', name:'English', dir:'ltr', zone:'ENGLISH ZONE 🇬🇧',
+    empty:['Empty cell.','Nothing here.','Silence...','Shadows.','Dust.'],
+    trap_intro:'⚠ TRAP! Answer correctly to survive:',
+    trap_fail:'❌ Wrong! −1 ❤',
+    trap_ok:'✅ Correct! Trap disarmed.',
+    bonus_msg:'✨ Life potion! +1 ❤',
+    key_found:'🗝 Key found! A locked door is now open.',
+    pass_found:(pw)=>`📜 Password: "${pw}"`,
+    door_open:'🚪 Open door — you pass.',
+    door_locked_no_key:'🔒 Locked door. Find a key.',
+    door_locked_has_key:'🔑 You have the key! Door opens.',
+    door_pass_need:(pw)=>`🔐 Password required: "${pw}"`,
+    door_pass_open:'🔓 Password accepted. Move freely.',
+    win_msg:'🏆 THE TREASURE IS YOURS!',
+    cond_lock:(c)=>`🔒 Locked zone. Visit cell ${c} first.`,
+    cond_open:'✅ Condition met. Access granted.',
+    move_err_adj:'Invalid move (not an adjacent cell).',
+    wall_reveal:(w)=>`Adjacent walls: ${w.join(', ')}`,
+    traps:[
+      {q:'How many legs does a spider have?',a:['8','6','4','10'],c:0},
+      {q:'What colour is the sky on a clear day?',a:['Blue','Green','Red','Yellow'],c:0},
+      {q:'What is 7 × 6?',a:['42','36','48','40'],c:0},
+      {q:'How many months in a year?',a:['12','10','14','8'],c:0},
+      {q:'Capital of England?',a:['London','Paris','Berlin','Dublin'],c:0},
+      {q:'Opposite of "hot"?',a:['Cold','Warm','Cool','Mild'],c:0},
+      {q:'How many sides does a triangle have?',a:['3','4','5','6'],c:0},
+      {q:'What animal says "woof"?',a:['Dog','Cat','Cow','Sheep'],c:0},
+    ],
+  },
+  pl: {
+    flag:'🇵🇱', name:'Polski', dir:'ltr', zone:'STREFA PL 🇵🇱',
+    empty:['Puste pole.','Nic tu nie ma.','Cisza...','Kurz i cień.','Pustka.'],
+    trap_intro:'⚠ PUŁAPKA! Odpowiedz poprawnie, żeby przeżyć:',
+    trap_fail:'❌ Zła odpowiedź! −1 ❤',
+    trap_ok:'✅ Dobrze! Pułapka rozbrojona.',
+    bonus_msg:'✨ Mikstura życia! +1 ❤',
+    key_found:'🗝 Znaleziono klucz! Zablokowane drzwi są teraz otwarte.',
+    pass_found:(pw)=>`📜 Hasło: „${pw}"`,
+    door_open:'🚪 Otwarte drzwi — przechodzisz.',
+    door_locked_no_key:'🔒 Zamknięte drzwi. Szukaj klucza.',
+    door_locked_has_key:'🔑 Masz klucz! Drzwi się otwierają.',
+    door_pass_need:(pw)=>`🔐 Hasło wymagane: „${pw}"`,
+    door_pass_open:'🔓 Hasło zaakceptowane.',
+    win_msg:'🏆 SKARB JEST TWÓJ!',
+    cond_lock:(c)=>`🔒 Zablokowana strefa. Najpierw odwiedź pole ${c}.`,
+    cond_open:'✅ Warunek spełniony.',
+    move_err_adj:'Nieprawidłowy ruch (niesąsiednie pole).',
+    wall_reveal:(w)=>`Pobliskie mury: ${w.join(', ')}`,
+    traps:[
+      {q:'Ile nóg ma pająk?',a:['8','6','4','10'],c:0},
+      {q:'Jaki kolor ma niebo w słoneczny dzień?',a:['Niebieski','Zielony','Czerwony','Żółty'],c:0},
+      {q:'Ile dni ma tydzień?',a:['7','5','8','6'],c:0},
+      {q:'Stolica Polski?',a:['Warszawa','Kraków','Gdańsk','Wrocław'],c:0},
+      {q:'Ile to 5 × 5?',a:['25','20','30','15'],c:0},
+      {q:'Przeciwieństwo „duży" to…?',a:['Mały','Długi','Wysoki','Szeroki'],c:0},
+    ],
+  },
+  fa: {
+    flag:'🇮🇷', name:'فارسی', dir:'rtl', zone:'منطقه فارسی 🇮🇷',
+    empty:['خانه خالی.','اینجا چیزی نیست.','سکوت...','گرد و خاک.','خلأ.'],
+    trap_intro:'⚠ تله! برای بقا پاسخ درست بدهید:',
+    trap_fail:'❌ جواب اشتباه! −۱ ❤',
+    trap_ok:'✅ درست! تله خنثی شد.',
+    bonus_msg:'✨ داروی جان! +۱ ❤',
+    key_found:'🗝 کلید پیدا شد! یک در قفل باز شد.',
+    pass_found:(pw)=>`📜 رمز عبور: «${pw}»`,
+    door_open:'🚪 در باز است.',
+    door_locked_no_key:'🔒 در قفل است. کلید پیدا کنید.',
+    door_locked_has_key:'🔑 کلید دارید! در باز می‌شود.',
+    door_pass_need:(pw)=>`🔐 رمز: «${pw}»`,
+    door_pass_open:'🔓 رمز قبول شد.',
+    win_msg:'🏆 گنج مال شماست!',
+    cond_lock:(c)=>`🔒 منطقه قفل. اول خانه ${c} را ببینید.`,
+    cond_open:'✅ شرط برآورده شد.',
+    move_err_adj:'حرکت نامعتبر است.',
+    wall_reveal:(w)=>`دیوارهای مجاور: ${w.join('، ')}`,
+    traps:[
+      {q:'چند روز در هفته وجود دارد؟',a:['۷','۵','۸','۶'],c:0},
+      {q:'پایتخت ایران؟',a:['تهران','اصفهان','شیراز','تبریز'],c:0},
+      {q:'رنگ آسمان در روز صاف چیست؟',a:['آبی','سبز','قرمز','زرد'],c:0},
+      {q:'جمع ۸ و ۵ چند می‌شود؟',a:['۱۳','۱۲','۱۴','۱۱'],c:0},
+      {q:'ضد «سرد» چیست؟',a:['گرم','ملایم','خنک','سرد'],c:0},
+    ],
+  },
+  ar: {
+    flag:'🇸🇦', name:'العربية', dir:'rtl', zone:'المنطقة العربية 🇸🇦',
+    empty:['خلية فارغة.','لا شيء هنا.','صمت...','غبار وظلال.','فراغ.'],
+    trap_intro:'⚠ فخ! أجب بشكل صحيح للنجاة:',
+    trap_fail:'❌ إجابة خاطئة! −١ ❤',
+    trap_ok:'✅ صحيح! تم تعطيل الفخ.',
+    bonus_msg:'✨ جرعة الحياة! +١ ❤',
+    key_found:'🗝 وجدتَ المفتاح! باب مقفل أصبح مفتوحاً.',
+    pass_found:(pw)=>`📜 كلمة المرور: «${pw}»`,
+    door_open:'🚪 الباب مفتوح — تمر.',
+    door_locked_no_key:'🔒 الباب مقفل. ابحث عن مفتاح.',
+    door_locked_has_key:'🔑 لديك المفتاح! الباب يفتح.',
+    door_pass_need:(pw)=>`🔐 كلمة المرور: «${pw}»`,
+    door_pass_open:'🔓 كلمة المرور مقبولة.',
+    win_msg:'🏆 الكنز لك!',
+    cond_lock:(c)=>`🔒 منطقة مقفلة. زر الخلية ${c} أولاً.`,
+    cond_open:'✅ الشرط متحقق.',
+    move_err_adj:'حركة غير صالحة.',
+    wall_reveal:(w)=>`الجدران المجاورة: ${w.join('، ')}`,
+    traps:[
+      {q:'كم يوماً في الأسبوع؟',a:['٧','٥','٨','٦'],c:0},
+      {q:'ما عاصمة المملكة العربية السعودية؟',a:['الرياض','جدة','مكة','المدينة'],c:0},
+      {q:'ما لون السماء في يوم مشمس؟',a:['أزرق','أخضر','أحمر','أصفر'],c:0},
+      {q:'كم عدد أضلاع المثلث؟',a:['٣','٤','٥','٦'],c:0},
+      {q:'ما ضد كلمة «كبير»؟',a:['صغير','طويل','عريض','قصير'],c:0},
+    ],
+  },
+  zh: {
+    flag:'🇨🇳', name:'中文', dir:'ltr', zone:'中文区域 🇨🇳',
+    empty:['空格。','这里什么都没有。','寂静...','尘埃与阴影。','虚无。'],
+    trap_intro:'⚠ 陷阱！正确回答才能生存：',
+    trap_fail:'❌ 错误！−1 ❤',
+    trap_ok:'✅ 正确！陷阱解除。',
+    bonus_msg:'✨ 生命药水！+1 ❤',
+    key_found:'🗝 找到钥匙！一扇锁着的门现在开了。',
+    pass_found:(pw)=>`📜 密码：「${pw}」`,
+    door_open:'🚪 门开了——你通过了。',
+    door_locked_no_key:'🔒 门锁着。找一把钥匙。',
+    door_locked_has_key:'🔑 你有钥匙！门开了。',
+    door_pass_need:(pw)=>`🔐 需要密码：「${pw}」`,
+    door_pass_open:'🔓 密码已接受。',
+    win_msg:'🏆 宝藏是你的了！',
+    cond_lock:(c)=>`🔒 锁定区域。请先访问格子 ${c}。`,
+    cond_open:'✅ 条件满足。',
+    move_err_adj:'无效移动（非相邻格子）。',
+    wall_reveal:(w)=>`相邻墙壁：${w.join('、')}`,
+    traps:[
+      {q:'一周有几天？',a:['7','5','8','6'],c:0},
+      {q:'天空是什么颜色？',a:['蓝色','绿色','红色','黄色'],c:0},
+      {q:'12 ÷ 4 = ?',a:['3','4','2','6'],c:0},
+      {q:'中国首都是哪座城市？',a:['北京','上海','广州','深圳'],c:0},
+      {q:'三角形有几条边？',a:['3','4','5','6'],c:0},
+      {q:'「热」的反义词是？',a:['冷','暖','凉','温'],c:0},
+    ],
+  },
+  ro: {
+    flag:'🇷🇴', name:'Română', dir:'ltr', zone:'ZONA RO 🇷🇴',
+    empty:['Celulă goală.','Nimic aici.','Liniște...','Praf și umbre.','Vid.'],
+    trap_intro:'⚠ CAPCANĂ! Răspunde corect pentru a supraviețui:',
+    trap_fail:'❌ Răspuns greșit! −1 ❤',
+    trap_ok:'✅ Corect! Capcana dezactivată.',
+    bonus_msg:'✨ Poțiune de viață! +1 ❤',
+    key_found:'🗝 Cheie găsită! O ușă blocată s-a deschis.',
+    pass_found:(pw)=>`📜 Parolă: „${pw}"`,
+    door_open:'🚪 Ușă deschisă — treci.',
+    door_locked_no_key:'🔒 Ușă încuiată. Caută o cheie.',
+    door_locked_has_key:'🔑 Ai cheia! Ușa se deschide.',
+    door_pass_need:(pw)=>`🔐 Parolă necesară: „${pw}"`,
+    door_pass_open:'🔓 Parolă acceptată.',
+    win_msg:'🏆 COMOARA ESTE A TA!',
+    cond_lock:(c)=>`🔒 Zonă blocată. Vizitează mai întâi celula ${c}.`,
+    cond_open:'✅ Condiție îndeplinită.',
+    move_err_adj:'Mișcare invalidă (celulă non-adiacentă).',
+    wall_reveal:(w)=>`Pereți adiacenți: ${w.join(', ')}`,
+    traps:[
+      {q:'Câte zile are o săptămână?',a:['7','5','8','6'],c:0},
+      {q:'Ce culoare are cerul pe timp senin?',a:['Albastru','Verde','Roșu','Galben'],c:0},
+      {q:'Cât face 9 + 6?',a:['15','14','16','13'],c:0},
+      {q:'Capitala României?',a:['București','Cluj','Iași','Brașov'],c:0},
+      {q:'Câte fețe are un cub?',a:['6','4','8','12'],c:0},
+      {q:'Opusul lui „mare" este…?',a:['Mic','Lung','Lat','Înalt'],c:0},
+    ],
+  },
+};
+
+const PASSWORDS = ['DRAKON','AURORA','SOLEIL','SHADOW','SPHINX','RIDDLE','LUMINA','NACHT','TEMPEST','ETOILE'];
+
+// ══════════════════════════════════════════════════════════════
+// UTILS
+// ══════════════════════════════════════════════════════════════
+function shuffle(a){ const b=[...a]; for(let i=b.length-1;i>0;i--){const j=0|Math.random()*(i+1);[b[i],b[j]]=[b[j],b[i]];} return b; }
+function pick(a){ return a[0|Math.random()*a.length]; }
+function rnd(a,b){ return a+0|Math.random()*(b-a+1); }
+function colLabel(i){ return String.fromCharCode(65+i); }
+function cellId(r,c){ return `${colLabel(c)}${r+1}`; }
+function parseCell(ref){
+  ref=ref.trim().toUpperCase();
+  if(!ref||ref.length<2) return null;
+  const col=ref.charCodeAt(0)-65;
+  const row=parseInt(ref.slice(1))-1;
+  if(isNaN(row)||col<0) return null;
+  return {r:row,c:col};
+}
+
+// ══════════════════════════════════════════════════════════════
+// BOARD GENERATION
+// ══════════════════════════════════════════════════════════════
+function generateBoard(size, baseLang){
+  const total = size*size;
+  const board = {};
+  const allCells=[];
+  for(let r=0;r<size;r++) for(let c=0;c<size;c++) allCells.push({r,c});
+  const pool = shuffle(allCells);
+
+  const wallCount   = Math.round(total*0.15);
+  const trapCount   = Math.round(total*0.12);
+  const bonusCount  = Math.round(total*0.08);
+  const doorCount   = rnd(1,2);
+  const passCount   = rnd(0,1);
+
+  // Zone assignment — quadrant based, one zone per quadrant
+  const langKeys = Object.keys(LANGS).filter(l=>l!==baseLang);
+  const zoneLangs = [baseLang, ...shuffle(langKeys).slice(0,3)];
+  const zoneMap={};
+  for(let r=0;r<size;r++) for(let c=0;c<size;c++){
+    const qi = (r<Math.floor(size/2)?0:1)*2 + (c<Math.floor(size/2)?0:1);
+    zoneMap[cellId(r,c)] = zoneLangs[qi % zoneLangs.length];
+  }
+
+  const used = new Set();
+  // Start cell = A1
+  const startId = 'A1';
+  used.add(startId);
+
+  function placeOne(type){
+    for(const cell of pool){
+      const id=cellId(cell.r,cell.c);
+      if(used.has(id)) continue;
+      board[id]=type; used.add(id); return id;
+    }
+    return null;
+  }
+
+  // Win cell — far from start
+  const farCells = pool.filter(c=>c.r>=Math.floor(size*0.55)&&c.c>=Math.floor(size*0.55));
+  const winCell = pick(farCells.length?farCells:pool.filter(c=>cellId(c.r,c.c)!=='A1'));
+  board[cellId(winCell.r,winCell.c)]='win';
+  used.add(cellId(winCell.r,winCell.c));
+
+  for(let i=0;i<wallCount;i++) placeOne('wall');
+
+  const trapIds=[];
+  for(let i=0;i<trapCount;i++){const id=placeOne('trap');if(id)trapIds.push(id);}
+
+  const keyInfo={};
+  for(let i=0;i<doorCount;i++){
+    const keyId=placeOne('key'); const doorId=placeOne('door_locked');
+    if(keyId&&doorId) keyInfo[keyId]=doorId;
+  }
+
+  const passInfo={};
+  for(let i=0;i<passCount;i++){
+    const pw=pick(PASSWORDS); const scrollId=placeOne('password_scroll'); const doorId=placeOne('door_password');
+    if(scrollId&&doorId) passInfo[scrollId]={doorId,pw};
+  }
+
+  for(let i=0;i<bonusCount;i++) placeOne('bonus');
+
+  const conditionals={};
+  const condCount=Math.round(total*0.04);
+  let placed=0;
+  for(const cell of shuffle(allCells)){
+    if(placed>=condCount) break;
+    const id=cellId(cell.r,cell.c);
+    if(used.has(id)) continue;
+    const prereq=shuffle(allCells).find(c=>cellId(c.r,c.c)!==id&&cellId(c.r,c.c)!==startId);
+    if(!prereq) continue;
+    conditionals[id]=cellId(prereq.r,prereq.c);
+    used.add(id); placed++;
+  }
+
+  return {board,zoneMap,keyInfo,passInfo,conditionals,startId,size};
+}
+
+// ══════════════════════════════════════════════════════════════
+// GAME STATE
+// ══════════════════════════════════════════════════════════════
+let G={};
+
+function getLang(cid){ return G.rescue?'en':(G.bd.zoneMap[cid]||G.baseLang); }
+
+// Cells adjacent (including diagonals = 8 neighbours)
+function neighbors(r,c,size){
+  const n=[];
+  for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++){
+    if(dr===0&&dc===0) continue;
+    const nr=r+dr,nc=c+dc;
+    if(nr>=0&&nc>=0&&nr<size&&nc<size) n.push({r:nr,c:nc});
+  }
+  return n;
+}
+
+// Orthogonal only (4) for movement
+function orthoNeighbors(r,c,size){
+  return [{r:r-1,c},{r:r+1,c},{r,c:c-1},{r,c:c+1}].filter(
+    ({r:nr,c:nc})=>nr>=0&&nc>=0&&nr<size&&nc<size
+  );
+}
+
+function isAdjacent(r1,c1,r2,c2){ return Math.abs(r1-r2)<=1&&Math.abs(c1-c2)<=1&&!(r1===r2&&c1===c2); }
+
+// Cells revealed from current position (8 neighbours)
+function revealAround(r,c){
+  neighbors(r,c,G.bd.size).forEach(({r:nr,c:nc})=>{
+    const id=cellId(nr,nc);
+    if(!G.revealed.has(id)) G.revealed.add(id);
+  });
+  G.revealed.add(cellId(r,c));
+}
+
+// ══════════════════════════════════════════════════════════════
+// GRID RENDERING
+// ══════════════════════════════════════════════════════════════
+function renderGrid(){
+  const grid=document.getElementById('maze-grid');
+  const size=G.bd.size;
+  grid.style.gridTemplateColumns=`repeat(${size},var(--cell))`;
+  grid.innerHTML='';
+
+  for(let r=0;r<size;r++){
+    for(let c=0;c<size;c++){
+      const id=cellId(r,c);
+      const cell=document.createElement('div');
+      cell.className='cell';
+      cell.dataset.r=r; cell.dataset.c=c; cell.dataset.id=id;
+
+      // Label
+      const lbl=document.createElement('span');
+      lbl.className='cell-label';
+      lbl.textContent=id;
+      cell.appendChild(lbl);
+
+      // Marker overlay
+      const mk=document.createElement('span');
+      mk.className='cell-marker';
+      mk.id='mk-'+id;
+      cell.appendChild(mk);
+
+      updateCellAppearance(cell,r,c,id);
+
+      // Click handler
+      cell.addEventListener('click', ()=>onCellClick(r,c));
+
+      // Long press for marker
+      let pressTimer=null;
+      cell.addEventListener('pointerdown',()=>{
+        pressTimer=setTimeout(()=>openMarkerPopup(r,c,id,cell),600);
+      });
+      cell.addEventListener('pointerup',()=>clearTimeout(pressTimer));
+      cell.addEventListener('pointerleave',()=>clearTimeout(pressTimer));
+      cell.addEventListener('contextmenu',e=>{e.preventDefault();openMarkerPopup(r,c,id,cell);});
+
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function updateCellAppearance(cell,r,c,id){
+  if(!cell) cell=document.querySelector(`.cell[data-id="${id}"]`);
+  if(!cell) return;
+
+  const type=G.bd.board[id]||'empty';
+  const isCurrent=(G.cr===r&&G.cc===c);
+  const isRevealed=G.revealed.has(id);
+  const isVisited=G.visited.has(id);
+  const isMovable=canMoveTo(r,c);
+
+  // Remove all state classes
+  cell.className='cell';
+
+  let iconEl=cell.querySelector('.cell-icon');
+  if(iconEl) iconEl.remove();
+
+  if(isCurrent){
+    cell.classList.add('current');
+    return;
+  }
+
+  if(!isRevealed){
+    cell.classList.add('fog');
+    return;
+  }
+
+  if(type==='wall'){
+    cell.classList.add('wall');
+    return;
+  }
+
+  if(isVisited) cell.classList.add('visited');
+  else cell.classList.add('visible');
+
+  if(isMovable) cell.classList.add('movable');
+
+  // Show revealed special cells
+  if(isVisited){
+    const icon=document.createElement('span');
+    icon.className='cell-icon';
+    switch(type){
+      case 'trap':           icon.textContent='💀'; cell.classList.add('special-trap'); break;
+      case 'bonus':          icon.textContent='🧪'; cell.classList.add('special-bonus'); break;
+      case 'key':            icon.textContent='🗝'; cell.classList.add('special-bonus'); break;
+      case 'password_scroll':icon.textContent='📜'; cell.classList.add('special-bonus'); break;
+      case 'door_locked':    icon.textContent='🔒'; cell.classList.add('special-door'); break;
+      case 'door_password':  icon.textContent='🔐'; cell.classList.add('special-door'); break;
+      case 'win':            icon.textContent='🏆'; cell.classList.add('special-win'); break;
+    }
+    if(icon.textContent) cell.appendChild(icon);
+  } else {
+    // Not yet visited but revealed — show wall/door markers only
+    if(type==='door_locked'||type==='door_password'){
+      const icon=document.createElement('span');
+      icon.className='cell-icon';
+      icon.textContent=type==='door_locked'?'🔒':'🔐';
+      cell.classList.add('special-door');
+      cell.appendChild(icon);
+    }
+  }
+}
+
+function refreshAllCells(){
+  const size=G.bd.size;
+  for(let r=0;r<size;r++) for(let c=0;c<size;c++) updateCellAppearance(null,r,c,cellId(r,c));
+}
+
+function canMoveTo(r,c){
+  if(G.trapPending) return false;
+  const id=cellId(r,c);
+  if(!isAdjacent(G.cr,G.cc,r,c)) return false;
+  if(G.bd.board[id]==='wall') return false;
+  if(!G.revealed.has(id)) return false;
+  return true;
+}
+
+// ══════════════════════════════════════════════════════════════
+// MOVEMENT & CELL PROCESSING
+// ══════════════════════════════════════════════════════════════
+function onCellClick(r,c){
+  if(G.trapPending) return; // locked during trap
+
+  const id=cellId(r,c);
+  if(!canMoveTo(r,c)){
+    // Feedback if clicking non-movable revealed cell
+    if(G.bd.board[id]==='wall' && G.revealed.has(id)){
+      showEvent('🧱','MUR','Mur — infranchissable.',null,null);
+    }
+    return;
+  }
+  moveToCell(r,c);
+}
+
+function moveToCell(r,c){
+  G.cr=r; G.cc=c;
+  const id=cellId(r,c);
+  G.steps++;
+  G.visited.add(id);
+  revealAround(r,c);
+  refreshAllCells();
+  updateTopBar();
+  processCell(r,c,id);
+}
+
+function processCell(r,c,id){
+  const lang=getLang(id);
+  const L=LANGS[lang]||LANGS.fr;
+  document.getElementById('game').setAttribute('data-zone',lang);
+  document.getElementById('zone-pill').textContent=L.zone.split(' ')[1]||lang.toUpperCase();
+  document.body.setAttribute('dir',L.dir||'ltr');
+  updateZonePill(lang,L);
+
+  // Conditional check
+  const condCell=G.bd.conditionals[id];
+  const type=G.bd.board[id]||'empty';
+  if(condCell&&!G.visited.has(condCell)&&type!=='wall'&&type!=='win'){
+    showEvent('🔒','CONDITIONNEL',L.cond_lock(condCell),null,null);
+    return;
+  }
+
+  // Wall adjacency info
+  const adjWalls=[];
+  neighbors(r,c,G.bd.size).forEach(({r:nr,c:nc})=>{
+    const nid=cellId(nr,nc);
+    if(G.bd.board[nid]==='wall') adjWalls.push(nid);
+  });
+  const wallNote=adjWalls.length?L.wall_reveal(adjWalls):null;
+
+  switch(type){
+    case 'wall': showEvent('🧱','MUR','Infranchissable.',wallNote,null); break;
+
+    case 'trap': {
+      G.trapPending=true;
+      refreshAllCells(); // lock movement
+      showEvent('⚠','PIÈGE',L.trap_intro,wallNote,'trap');
+      renderTrap(lang, L, wallNote);
+      break;
+    }
+
+    case 'bonus': {
+      G.hp=Math.min(5,G.hp+1);
+      G.bd.board[id]='empty';
+      renderHearts();
+      showEvent('🧪','BONUS',L.bonus_msg,wallNote,null);
+      break;
+    }
+
+    case 'key': {
+      const doorId=G.bd.keyInfo[id];
+      G.inventory.keys.push(doorId||'?');
+      G.bd.board[id]='empty';
+      showEvent('🗝','CLÉ',L.key_found,wallNote,null);
+      updateInventoryPanel();
+      break;
+    }
+
+    case 'password_scroll': {
+      const info=G.bd.passInfo[id];
+      if(info){ G.inventory.passwords.push(info.pw); G.bd.board[id]='empty'; showEvent('📜','PARCHEMIN',L.pass_found(info.pw),wallNote,null); updateInventoryPanel(); }
+      break;
+    }
+
+    case 'door_locked': {
+      const hasKey=G.inventory.keys.includes(id);
+      if(hasKey){
+        G.inventory.keys=G.inventory.keys.filter(k=>k!==id);
+        G.bd.board[id]='empty';
+        showEvent('🔑','PORTE',L.door_locked_has_key,wallNote,null);
+        updateInventoryPanel();
+      } else {
+        showEvent('🔒','PORTE VERROUILLÉE',L.door_locked_no_key,wallNote,null);
+      }
+      break;
+    }
+
+    case 'door_password': {
+      let pw=null;
+      for(const [k,v] of Object.entries(G.bd.passInfo)) if(v.doorId===id){pw=v.pw;break;}
+      const hasPass=pw&&G.inventory.passwords.includes(pw);
+      if(hasPass){ G.bd.board[id]='empty'; showEvent('🔓','PORTE',L.door_pass_open,wallNote,null); }
+      else showEvent('🔐','MOT DE PASSE',L.door_pass_need(pw||'???'),wallNote,null);
+      break;
+    }
+
+    case 'win': triggerWin(L); break;
+
+    default: {
+      showEvent('·','CASE VIDE',pick(L.empty),wallNote,null);
+      break;
+    }
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// TRAP
+// ══════════════════════════════════════════════════════════════
+function renderTrap(lang, L, wallNote){
+  const traps=LANGS[lang]?.traps||LANGS.fr.traps;
+  const trap=pick(traps);
+  const idxs=shuffle([...Array(trap.a.length).keys()]);
+  const correctShuffled=idxs.indexOf(trap.c);
+
+  let html=`<div class="trap-block"><div class="trap-q-text">${trap.q}</div><div class="trap-options">`;
+  idxs.forEach((origIdx,i)=>{
+    html+=`<button class="trap-opt" data-i="${i}">${trap.a[origIdx]}</button>`;
+  });
+  html+='</div></div>';
+
+  document.getElementById('trap-container').innerHTML=html;
+
+  document.querySelectorAll('.trap-opt').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const chosen=parseInt(btn.dataset.i);
+      document.querySelectorAll('.trap-opt').forEach(b=>b.disabled=true);
+      const ok=chosen===correctShuffled;
+      btn.classList.add(ok?'correct':'wrong');
+      if(!ok) document.querySelectorAll('.trap-opt')[correctShuffled].classList.add('correct');
+
+      setTimeout(()=>{
+        G.trapPending=false;
+        document.getElementById('trap-container').innerHTML='';
+        if(!ok){
+          G.hp=Math.max(0,G.hp-1);
+          renderHearts();
+          showEvent('⚠','PIÈGE',L.trap_fail,null,null);
+          if(G.hp<=0){ setTimeout(triggerGameOver,900); return; }
+        } else {
+          showEvent('✅','PIÈGE',L.trap_ok,null,null);
+        }
+        refreshAllCells();
+      },900);
+    });
+  });
+}
+
+// ══════════════════════════════════════════════════════════════
+// UI HELPERS
+// ══════════════════════════════════════════════════════════════
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0,0);
+}
+
+function renderHearts(){
+  const el=document.getElementById('top-hp');
+  el.innerHTML='';
+  for(let i=0;i<5;i++){
+    const h=document.createElement('span');
+    h.className='hp-heart'+(i>=G.hp?' empty':'');
+    h.textContent='❤';
+    el.appendChild(h);
+  }
+  if(G.hp<5){
+    const hearts=el.querySelectorAll('.hp-heart:not(.empty)');
+    if(hearts.length){
+      const last=hearts[hearts.length-1];
+      last.classList.add('bounce');
+      setTimeout(()=>last.classList.remove('bounce'),400);
+    }
+  }
+}
+
+function updateTopBar(){
+  document.getElementById('top-steps').textContent=`ÉTAPES: ${G.steps}`;
+  document.getElementById('inv-pos').textContent=cellId(G.cr,G.cc);
+}
+
+function updateZonePill(lang,L){
+  const pill=document.getElementById('zone-pill');
+  pill.textContent=lang.toUpperCase();
+}
+
+function showEvent(icon,type,main,sub,extraClass){
+  // Switch to events tab
+  switchTab('events');
+  const row=document.getElementById('event-row');
+  row.style.animation='none';
+  requestAnimationFrame(()=>{ row.style.animation=''; });
+  document.getElementById('ev-icon').textContent=icon;
+  document.getElementById('ev-type').textContent=type;
+  document.getElementById('ev-main').textContent=main;
+  const subEl=document.getElementById('ev-sub');
+  if(sub){ subEl.textContent=sub; subEl.style.display=''; }
+  else subEl.style.display='none';
+  if(extraClass!=='trap') document.getElementById('trap-container').innerHTML='';
+}
+
+function updateInventoryPanel(){
+  const keysEl=document.getElementById('inv-keys');
+  const passEl=document.getElementById('inv-passes');
+  keysEl.innerHTML=G.inventory.keys.length
+    ? G.inventory.keys.map(k=>`<span class="inv-chip key-chip">🗝 ${k}</span>`).join('')
+    : '<span class="inv-chip none-chip">aucune</span>';
+  passEl.innerHTML=G.inventory.passwords.length
+    ? G.inventory.passwords.map(p=>`<span class="inv-chip pass-chip">🔤 ${p}</span>`).join('')
+    : '<span class="inv-chip none-chip">aucun</span>';
+}
+
+function switchTab(tab){
+  document.querySelectorAll('.info-tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===tab));
+  document.querySelectorAll('.info-panel').forEach(p=>p.classList.toggle('active',p.id===`panel-${tab}`));
+}
+
+// ══════════════════════════════════════════════════════════════
+// MARKER POPUP
+// ══════════════════════════════════════════════════════════════
+let markerTarget=null;
+
+function openMarkerPopup(r,c,id,cellEl){
+  const popup=document.getElementById('marker-popup');
+  markerTarget=id;
+  const rect=cellEl.getBoundingClientRect();
+  let top=rect.top-60;
+  if(top<10) top=rect.bottom+4;
+  popup.style.top=top+'px';
+  popup.style.left=Math.max(4,Math.min(window.innerWidth-170,rect.left))+'px';
+  popup.style.display='flex';
+}
+
+document.getElementById('mp-trap').addEventListener('click',()=>{
+  if(markerTarget){ document.getElementById('mk-'+markerTarget).textContent='⚠'; }
+  document.getElementById('marker-popup').style.display='none';
+});
+document.getElementById('mp-bonus').addEventListener('click',()=>{
+  if(markerTarget){ document.getElementById('mk-'+markerTarget).textContent='🧪'; }
+  document.getElementById('marker-popup').style.display='none';
+});
+document.getElementById('mp-clear').addEventListener('click',()=>{
+  if(markerTarget){ document.getElementById('mk-'+markerTarget).textContent=''; }
+  document.getElementById('marker-popup').style.display='none';
+});
+document.getElementById('mp-cancel').addEventListener('click',()=>{
+  document.getElementById('marker-popup').style.display='none';
+});
+
+// ══════════════════════════════════════════════════════════════
+// WIN / GAMEOVER
+// ══════════════════════════════════════════════════════════════
+function triggerWin(L){
+  document.getElementById('win-msg').textContent=L.win_msg;
+  document.getElementById('win-stats').innerHTML=`
+    <div class="stat-line">CASES VISITÉES <span>${G.visited.size}</span></div>
+    <div class="stat-line">ÉTAPES TOTALES <span>${G.steps}</span></div>
+    <div class="stat-line">PV RESTANTS <span>${G.hp}/5</span></div>
+    <div class="stat-line">PLATEAU <span>${G.bd.size}×${G.bd.size}</span></div>
+  `;
+  setTimeout(()=>showScreen('win'),800);
+}
+
+function triggerGameOver(){
+  showScreen('gameover');
+}
+
+// ══════════════════════════════════════════════════════════════
+// GAME INIT
+// ══════════════════════════════════════════════════════════════
+function startGame(size,lang){
+  G={
+    bd: generateBoard(size,lang),
+    baseLang: lang,
+    cr: 0, cc: 0, // start at A1 = row 0, col 0
+    hp: 5,
+    steps: 0,
+    visited: new Set(['A1']),
+    revealed: new Set(['A1']),
+    inventory: {keys:[],passwords:[]},
+    rescue: false,
+    trapPending: false,
+  };
+
+  revealAround(0,0);
+  renderHearts();
+  renderGrid();
+  updateTopBar();
+  updateInventoryPanel();
+  switchTab('events');
+
+  const L=LANGS[lang]||LANGS.fr;
+  document.getElementById('game').setAttribute('data-zone',lang);
+  document.getElementById('zone-pill').textContent=lang.toUpperCase();
+  document.body.setAttribute('dir',L.dir||'ltr');
+
+  showEvent('🗺','DÉBUT',`Plateau ${size}×${size}. Bonne chance !`,`Départ : A1 — cliquez sur une case adjacente.`,null);
+
+  const rescueBtn=document.getElementById('rescue-btn');
+  rescueBtn.textContent='🌐 MODE SECOURS : TOUT EN ANGLAIS';
+  rescueBtn.classList.remove('active-rescue');
+  G.rescue=false;
+
+  showScreen('game');
+}
+
+// ══════════════════════════════════════════════════════════════
+// EVENT LISTENERS
+// ══════════════════════════════════════════════════════════════
+let selectedSize=6, selectedLang='fr';
+
+document.querySelectorAll('.size-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.size-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedSize=parseInt(btn.dataset.size);
+  });
+});
+
+document.querySelectorAll('.lang-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.lang-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedLang=btn.dataset.lang;
+  });
+});
+
+document.getElementById('start-btn').addEventListener('click',()=>{
+  startGame(selectedSize,selectedLang);
+});
+
+document.getElementById('win-restart').addEventListener('click',()=>showScreen('setup'));
+document.getElementById('over-restart').addEventListener('click',()=>showScreen('setup'));
+
+document.querySelectorAll('.info-tab').forEach(tab=>{
+  tab.addEventListener('click',()=>switchTab(tab.dataset.tab));
+});
+
+document.getElementById('rescue-btn').addEventListener('click',()=>{
+  G.rescue=!G.rescue;
+  const btn=document.getElementById('rescue-btn');
+  btn.classList.toggle('active-rescue',G.rescue);
+  btn.textContent=G.rescue?'✅ SECOURS ACTIF (ANGLAIS)':'🌐 MODE SECOURS : TOUT EN ANGLAIS';
+  const lang=G.rescue?'en':getLang(cellId(G.cr,G.cc));
+  document.body.setAttribute('dir', LANGS[lang]?.dir||'ltr');
+});
+
+// Close marker popup on outside tap
+document.addEventListener('click',e=>{
+  const popup=document.getElementById('marker-popup');
+  if(popup.style.display!=='none'&&!popup.contains(e.target)){
+    popup.style.display='none';
+  }
+});
+
+// ── SERVICE WORKER ──
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
